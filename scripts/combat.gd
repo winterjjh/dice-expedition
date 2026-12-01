@@ -760,8 +760,8 @@ func use_die(i: int, target = null) -> bool:
 			log_add("%s · %s %d · 세로줄 전체" % [who, D.face_name(f), n])
 		"pierce":
 			for e in units_in(enemies, shape_cells("row", int(target["c"]), int(target["r"]))):
-				hit_enemy(e, n, h)
-			log_add("%s · %s %d · 가로줄 전체" % [who, D.face_name(f), n])
+				hit_enemy(e, n, h, true)
+			log_add("%s · %s %d · 방어 무시, 가로줄 전체" % [who, D.face_name(f), n])
 		"momentum":
 			hit_enemy(target, n, h)
 			h["streak"] += 1

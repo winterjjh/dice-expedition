@@ -32,6 +32,7 @@ var font: Font
 var bold: Font
 var mid_font: Font
 var mid_bold: Font
+var float_tip: Control = null
 var pool_tex: GradientTexture2D
 var pool_mat: CanvasItemMaterial
 var anim := true   # tests switch this off so handlers run without waiting
@@ -53,9 +54,10 @@ var info_default := ""
 var arena: Control = null      # the open middle of the fight screen where loose dice lie
 var arena_dice := []           # dice to drop into the arena once it has its size
 var tipbox: CenterContainer = null
-const PANEL_W := 300.0
+const PANEL_W := 324.0
 const PANEL_H := 84.0
 const STEP := 26.0
+const MINI := 22.0
 const SLOT := 72.0
 const ARENA_DIE := 84.0
 var move_mode := false
@@ -286,6 +288,7 @@ func ui_icon(parent: Node, key: String, px: float) -> void:
 
 
 func clear_screen() -> void:
+	_tip_hide()
 	close_overlay()
 	set_backdrop("")
 	enemy_cards.clear()
@@ -398,16 +401,79 @@ func chip(parent: Node, face: Dictionary, highlight := false) -> Control:
 	st.content_margin_top = 2
 	st.content_margin_bottom = 2
 	p.add_theme_stylebox_override("panel", st)
-	p.tooltip_text = Data.face_desc(face)
-	p.mouse_filter = Control.MOUSE_FILTER_PASS
 	parent.add_child(p)
+	tip_on(p, Data.face_desc(face))
 	var h := hb(p, 5)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var d = make_die(h, face, 26.0)
-	d.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var l := lbl(h, Data.face_title(face), 14, col, true)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return p
+
+
+## Pointing at the control shows this text right next to it, on every screen.
+func tip_on(ctrl: Control, text: String) -> void:
+	ctrl.tooltip_text = ""
+	if ctrl.mouse_filter == Control.MOUSE_FILTER_IGNORE:
+		ctrl.mouse_filter = Control.MOUSE_FILTER_PASS
+	ctrl.mouse_entered.connect(_tip_show.bind(ctrl, text))
+	ctrl.mouse_exited.connect(_tip_hide)
+	ctrl.tree_exiting.connect(_tip_hide)
+
+
+func _tip_hide() -> void:
+	if float_tip != null and is_instance_valid(float_tip):
+		float_tip.queue_free()
+	float_tip = null
+
+
+func _tip_show(ctrl: Control, text: String) -> void:
+	_tip_hide()
+	if text == "" or not is_instance_valid(ctrl):
+		return
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", glow(sb(Color("#0b0916", 0.98), C_BRASS, 2, 2, 8), Color.BLACK, 10, 0.7))
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.z_index = 100
+	p.modulate.a = 0.0
+	add_child(p)
+	float_tip = p
+	var parts := text.split(" · ", true, 1)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 3)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(v)
+	lbl(v, parts[0], 15, C_BRASS, true)
+	if parts.size() > 1:
+		var l := lbl(v, parts[1], 12, C_TEXT, false, true)
+		l.custom_minimum_size = Vector2(250, 0)
+	# the wrapped text only knows its height after a layout pass
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if float_tip != p or not is_instance_valid(p) or not is_instance_valid(ctrl):
+		return
+	p.reset_size()
+	var r: Rect2 = ctrl.get_global_rect()
+	var view: Vector2 = get_viewport_rect().size
+	var x: float = clampf(r.get_center().x - p.size.x * 0.5, 6.0, view.x - p.size.x - 6.0)
+	var y: float = r.position.y - p.size.y - 6.0
+	if y < 6.0:
+		y = r.end.y + 6.0
+	p.global_position = Vector2(x, y)
+	p.modulate.a = 1.0
+
+
+func _enemy_face_text(f: Dictionary) -> String:
+	var k: String = f["k"]
+	var n := int(f.get("n", 0))
+	match k:
+		"atk": return "공격 %d · 영웅 하나에게 %d 피해. 근접 적은 노린 가로줄의 맨 앞 영웅을 때림" % [n, n]
+		"all": return "범위 공격 %d · 노린 칸과 그 옆 칸의 영웅 모두에게 %d 피해" % [n, n]
+		"shield": return "방어 %d · 자신에게 방어 %d" % [n, n]
+		"heal": return "회복 %d · 다친 아군 하나를 %d 회복" % [n, n]
+		"poison": return "독 %d · 영웅 하나에게 독 %d. 독은 턴마다 그만큼 피해" % [n, n]
+		"hex": return "저주 · 영웅 하나의 다음 턴 주사위를 빈 면으로 만듦"
+	return "빈 면 · 아무것도 하지 않음"
 
 
 func make_die(parent: Node, face: Dictionary, px: float) -> Control:
@@ -416,8 +482,8 @@ func make_die(parent: Node, face: Dictionary, px: float) -> Control:
 	if not face["k"] in Data.NO_NUMBER:
 		num = int(face["n"])
 	d.setup(str(face["k"]), num, Data.face_name(face), CAT[Data.face_cat(face)], px, bold)
-	d.tooltip_text = Data.face_desc(face)
 	parent.add_child(d)
+	tip_on(d, Data.face_desc(face))
 	return d
 
 
@@ -806,8 +872,7 @@ func refresh() -> void:
 		b.custom_minimum_size = Vector2(150, 64)
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		var tip := "%s (마나 %d) · %s" % [spd["name"], spd["cost"], spd["text"]]
-		b.mouse_entered.connect(_info_show.bind(tip))
-		b.mouse_exited.connect(_info_show.bind(""))
+		tip_on(b, tip)
 		if armed_spell == s:
 			b.add_theme_stylebox_override("normal", kb(CAT["mana"], Color("#3a2a5c")))
 	var rb: Button
@@ -1028,11 +1093,33 @@ func unit_panel(parent: Node, side: String, u: Dictionary, shift: float, pick: b
 	if inc > 0:
 		var il := lbl(top, "-%d" % inc, 15, Color("#1b0d0a") if lethal else CAT["hurt"], true)
 		il.add_theme_stylebox_override("normal", sb(CAT["hurt"] if lethal else Color("#1b0d0a"), CAT["hurt"], 2, 2, 4))
+	var prow := hb(v, 6)
+	prow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var pips = HpPips.new()
-	pips.setup(int(u["hp"]), int(u["maxhp"]), int(u["shield"]), CAT["heal"] if side == "hero" else CAT["atk"], 130.0)
+	pips.setup(int(u["hp"]), int(u["maxhp"]), int(u["shield"]), CAT["heal"] if side == "hero" else CAT["atk"], 110.0, true)
 	pips.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(pips)
-	_badge_row(v, _hero_badges(u) if side == "hero" else _enemy_badges(u))
+	pips.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	prow.add_child(pips)
+	_badge_row(prow, _hero_badges(u) if side == "hero" else _enemy_badges(u))
+	# all six faces of the die, always in view; the one rolled this turn is lit
+	var minis := hb(v, 2)
+	minis.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if side == "hero":
+		var cur: int = int(u["face_idx"]) if (alive and u["face"] != null) else -1
+		for fi in 6:
+			var m = make_die(minis, Data.hero_face(u["p"], fi), MINI)
+			m.selected = fi == cur
+			m.dim = not alive
+	else:
+		for f6 in u["faces"]:
+			var m2 = DieFace.new()
+			var k6: String = f6["k"]
+			m2.setup(k6, int(f6.get("n", 0)), "", CAT[ECAT.get(k6, "blank")], MINI, bold)
+			m2.selected = alive and u["face"] != null and f6 == u["face"]
+			m2.dim = not alive
+			m2.mouse_filter = Control.MOUSE_FILTER_PASS
+			minis.add_child(m2)
+			tip_on(m2, _enemy_face_text(f6))
 	if not alive or u["face"] == null:
 		return
 	if side == "hero":
@@ -1054,8 +1141,9 @@ func unit_panel(parent: Node, side: String, u: Dictionary, shift: float, pick: b
 		d2.setup(k, 0 if u["stunned"] else val, "", CAT[ECAT.get(k, "blank")], SLOT - 8, bold)
 		d2.position = Vector2(4, 4)
 		d2.dim = u["stunned"]
-		d2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		d2.mouse_filter = Control.MOUSE_FILTER_PASS
 		slot.add_child(d2)
+		tip_on(d2, "이번 턴: " + str(cb.enemy_intent(u)["t"]) + " · " + _enemy_face_text(f).split(" · ")[1])
 
 
 func _cell_input(event: InputEvent, c: int, r: int, side: String) -> void:
@@ -1119,7 +1207,6 @@ func _wire_die(d, i: int, face: Dictionary) -> void:
 	d.pressed.connect(on_die.bind(i))
 	d.mouse_entered.connect(_show_card.bind("hero", i))
 	d.mouse_exited.connect(_hide_card)
-	d.tooltip_text = ""
 
 
 ## Dice that are not locked lie loose in the middle; freshly rolled ones are thrown in.
@@ -1128,16 +1215,17 @@ func _place_arena_dice() -> void:
 		return
 	var n: int = arena_dice.size()
 	var mid: Vector2 = arena.size * 0.5
-	var rows: int = int(ceil(n / 2.0))
+	var total: int = combat.heroes.size()
+	var rows: int = int(ceil(total / 2.0))
 	for k in n:
 		var it: Dictionary = arena_dice[k]
 		var h: Dictionary = it["h"]
 		var i := int(h["i"])
 		# each die keeps its own spot for the whole turn so locking one does not shuffle the rest
-		var seed_v: int = combat.turn * 131 + i * 17
+		var seed_v: int = combat.turn * 131 + i * 17 + combat.rerolls * 29
 		var jit := Vector2(float(seed_v % 7) - 3.0, float(seed_v % 5) - 2.0) * 5.0
-		var rest := mid + Vector2((float(k % 2) - 0.5) * (ARENA_DIE + 40.0), (float(k / 2) - float(rows - 1) * 0.5) * (ARENA_DIE + 44.0)) + jit
-		if n % 2 == 1 and k == n - 1:
+		var rest := mid + Vector2((float(i % 2) - 0.5) * (ARENA_DIE + 40.0), (float(i / 2) - float(rows - 1) * 0.5) * (ARENA_DIE + 44.0)) + jit
+		if total % 2 == 1 and i == total - 1:
 			rest.x = mid.x + jit.x
 		var w := Control.new()
 		w.size = Vector2(ARENA_DIE + 10, ARENA_DIE + 10)
@@ -1220,7 +1308,6 @@ func die_net(parent: Node, dice: Array, px: float) -> void:
 	for cell in 12:
 		if spot.has(cell) and int(spot[cell]) < dice.size():
 			var d: Control = dice[int(spot[cell])]
-			d.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			g.add_child(d)
 		else:
 			var gap := Control.new()
@@ -1239,6 +1326,7 @@ func _hero_net_dice(pp: Dictionary, cur: int, px: float) -> Array:
 			num = int(face["n"])
 		d.setup(str(face["k"]), num, Data.face_name(face), CAT[Data.face_cat(face)], px, bold)
 		d.selected = f == cur
+		tip_on(d, Data.face_desc(face))
 		out.append(d)
 	return out
 
@@ -1695,8 +1783,18 @@ func on_undo() -> void:
 func on_reroll() -> void:
 	if busy:
 		return
-	combat.reroll()
+	var c = combat
+	c.reroll()
 	refresh()
+	# with no rerolls left there is nothing more to decide, so the dice go straight to the heroes
+	if c.rerolls <= 0 and c.phase == "roll":
+		if anim:
+			busy = true
+			await get_tree().create_timer(1.1).timeout
+			busy = false
+			if combat != c or c.phase != "roll":
+				return
+		on_confirm()
 
 
 func on_confirm() -> void:
@@ -1911,7 +2009,7 @@ func choose_face_upgrade(title: String, done: Callable, cancel: Callable) -> voi
 			var col: Color = CAT[Data.face_cat(f)]
 			var b := Button.new()
 			b.text = Data.face_title(f)
-			b.tooltip_text = Data.face_desc(f)
+			tip_on(b, Data.face_desc(f))
 			b.add_theme_color_override("font_color", col)
 			b.add_theme_color_override("font_hover_color", col.lightened(0.2))
 			b.disabled = not Data.can_upgrade(p, i)
@@ -1929,11 +2027,32 @@ func _do_face_upgrade(p: Dictionary, i: int, done: Callable) -> void:
 
 func choose_item_holder(id: String, done: Callable) -> void:
 	clear_screen()
+	set_backdrop("act%d" % (int(Game.run["act"]) + 1), 0.5)
 	top_bar()
-	var v := panel(root)
-	lbl(v, Data.items[id]["name"], 26, C_BRASS, true)
-	lbl(v, Data.items[id]["text"] + ". 장착할 영웅 선택 (영웅마다 2칸, 가득 차면 가장 오래된 장비와 교체).", 16, C_MUTED, false, true)
+	var cc := CenterContainer.new()
+	cc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root.add_child(cc)
+	var area := vb(cc, 14)
+	var t := lbl(area, str(Data.items[id]["name"]), 36, C_BRASS, true)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var d := lbl(area, str(Data.items[id]["text"]), 15, C_TEXT)
+	d.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var n := lbl(area, "누구에게 줄지 선택 · 영웅마다 2칸, 가득 차면 가장 오래된 장비와 교체", 12, C_MUTED)
+	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var row := hb(area, 12, true)
 	for p in Game.run["party"]:
+		var cls: Dictionary = Data.hero_class(p)
+		var rcol: Color = ROLE_COL[cls["role"]]
+		var card := _reward_card(row, rcol)
+		var pc := CenterContainer.new()
+		card.add_child(pc)
+		var po = Portrait.new()
+		po.bust = true
+		po.setup("hero", _hero_art_key(str(p["cls"])), str(cls["name"]), rcol, 120.0, bold)
+		pc.add_child(po)
+		var nm := lbl(card, Data.hero_name(p), 15, rcol.lightened(0.2), true)
+		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		die_net(card, _hero_net_dice(p, -1, 34.0), 34.0)
 		var its: Array = p["items"]
 		var names := []
 		for it in its:
@@ -1941,9 +2060,13 @@ func choose_item_holder(id: String, done: Callable) -> void:
 		var sub := "장비 없음"
 		if names.size() > 0:
 			sub = "장비: " + ", ".join(PackedStringArray(names))
+		var note := "빈 칸에 장착"
 		if its.size() >= 2:
-			sub += " · %s와(과) 교체" % Data.items[its[0]]["name"]
-		choice(v, Data.hero_name(p), sub, _equip.bind(p, id, done))
+			note = "%s와(과) 교체" % Data.items[its[0]]["name"]
+		var sl := lbl(card, sub, 12, C_MUTED, false, true)
+		sl.custom_minimum_size = Vector2(180, 30)
+		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		big_btn(card, "주기", note, _equip.bind(p, id, done), true)
 
 
 func _equip(p: Dictionary, id: String, done: Callable) -> void:
