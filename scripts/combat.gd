@@ -55,6 +55,7 @@ func _init(data, run_state: Dictionary, fight_kind: String, group: Array) -> voi
 	for j in group.size():
 		var key: String = group[j]
 		var e: Dictionary = D.enemies[key]
+		var ehp: int = maxi(1, int(round(float(e["hp"]) * float(run.get("hp_mul", 1.0)))))
 		var is_ranged: bool = bool(e.get("ranged", false))
 		var slot := [1, 1]
 		for sl in (RANGED_SLOTS if is_ranged else MELEE_SLOTS):
@@ -63,7 +64,7 @@ func _init(data, run_state: Dictionary, fight_kind: String, group: Array) -> voi
 				break
 		enemies.append({
 			"c": int(slot[0]), "r": int(slot[1]), "ranged": is_ranged, "tmode": "", "tc": -1, "tr": -1, "forced": -1,
-			"i": j, "key": key, "name": e["name"], "hp": e["hp"], "maxhp": e["hp"],
+			"i": j, "key": key, "name": e["name"], "hp": ehp, "maxhp": ehp,
 			"faces": e["faces"].duplicate(true), "phase2": e["phase2"], "phase_msg": e["phase_msg"],
 			"shield": 0, "poison": 0, "weak": 0, "stunned": false, "face": null, "target": -1,
 			"frozen": false, "mark": 0, "boss": fight_kind == "boss" and j == 0, "phased": false,

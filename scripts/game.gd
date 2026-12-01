@@ -6,27 +6,28 @@ const SAVE_PATH := "user://run.json"
 ## A run is twenty fights in a row with no map. Every fourth fight is a boss.
 ## "act" picks the enemy pool and backdrop, "kind" the pool inside it, and an
 ## optional "group" pins the exact enemies (the opening fight is kept gentle).
+## "hp" scales enemy health for that fight so the difficulty climbs evenly.
 const STAGES := [
-	{"act": 0, "kind": "fight", "group": ["rat", "rat"]},
-	{"act": 0, "kind": "fight"},
-	{"act": 0, "kind": "fight"},
-	{"act": 0, "kind": "elite", "boss": true},
-	{"act": 0, "kind": "fight"},
-	{"act": 0, "kind": "fight"},
-	{"act": 1, "kind": "fight"},
-	{"act": 0, "kind": "boss", "boss": true},
-	{"act": 1, "kind": "fight"},
-	{"act": 1, "kind": "fight"},
-	{"act": 1, "kind": "fight"},
-	{"act": 1, "kind": "elite", "boss": true},
-	{"act": 1, "kind": "fight"},
-	{"act": 2, "kind": "fight"},
-	{"act": 2, "kind": "fight"},
-	{"act": 1, "kind": "boss", "boss": true},
-	{"act": 2, "kind": "fight"},
-	{"act": 2, "kind": "fight"},
-	{"act": 2, "kind": "elite"},
-	{"act": 2, "kind": "boss", "boss": true},
+	{"act": 0, "kind": "fight", "group": ["rat", "rat"], "hp": 1.0},
+	{"act": 0, "kind": "fight", "hp": 1.2},
+	{"act": 0, "kind": "fight", "hp": 1.2},
+	{"act": 0, "kind": "elite", "boss": true, "hp": 1.2},
+	{"act": 0, "kind": "fight", "hp": 1.3},
+	{"act": 0, "kind": "fight", "hp": 1.3},
+	{"act": 1, "kind": "fight", "hp": 1.3},
+	{"act": 0, "kind": "boss", "boss": true, "hp": 1.3},
+	{"act": 1, "kind": "fight", "hp": 1.25},
+	{"act": 1, "kind": "fight", "hp": 1.25},
+	{"act": 1, "kind": "fight", "hp": 1.25},
+	{"act": 1, "kind": "elite", "boss": true, "hp": 1.25},
+	{"act": 1, "kind": "fight", "hp": 1.15},
+	{"act": 2, "kind": "fight", "hp": 1.15},
+	{"act": 2, "kind": "fight", "hp": 1.15},
+	{"act": 1, "kind": "boss", "boss": true, "hp": 1.1},
+	{"act": 2, "kind": "fight", "hp": 0.88},
+	{"act": 2, "kind": "fight", "hp": 0.88},
+	{"act": 2, "kind": "elite", "hp": 0.85},
+	{"act": 2, "kind": "boss", "boss": true, "hp": 0.85},
 ]
 const DEFAULT_PARTY := ["shieldman", "archer", "pyro", "healer"]
 

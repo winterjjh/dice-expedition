@@ -29,6 +29,7 @@ func _ready() -> void:
 		var alive := true
 		for si in Game.stage_count():
 			var st: Dictionary = Game.stage_info(si)
+			run["hp_mul"] = float(st.get("hp", 1.0))
 			var act := int(st["act"])
 			var kind: String = st["kind"]
 			run["act"] = act

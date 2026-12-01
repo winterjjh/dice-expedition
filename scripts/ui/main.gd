@@ -31,6 +31,7 @@ const CAT := {
 var font: Font
 var bold: Font
 var mid_font: Font
+var mid_bold: Font
 var pool_tex: GradientTexture2D
 var pool_mat: CanvasItemMaterial
 var anim := true   # tests switch this off so handlers run without waiting
@@ -65,6 +66,10 @@ func _ready() -> void:
 	font = _pixel_font("res://fonts/Galmuri11.ttf")
 	bold = _pixel_font("res://fonts/Galmuri11-Bold.ttf")
 	mid_font = _pixel_font("res://fonts/Galmuri14.ttf")
+	var mb := FontVariation.new()
+	mb.base_font = mid_font
+	mb.variation_embolden = 0.9
+	mid_bold = mb
 	theme = _make_theme()
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	var bg := ColorRect.new()
@@ -187,7 +192,7 @@ func pf(size: int, is_bold := false) -> Array:
 	if size <= 13:
 		return [bold if is_bold else font, 12]
 	if size <= 19:
-		return [mid_font, 15]
+		return [mid_bold if is_bold else mid_font, 15]
 	if size <= 27:
 		return [bold if is_bold else font, 24]
 	if size <= 33:
@@ -698,6 +703,7 @@ func start_fight(kind: String, note := "", fixed: Array = []) -> void:
 		var pool := fresh if fresh.size() > 0 else list
 		group = pool[randi() % pool.size()]
 		Game.run["seen"].append(",".join(PackedStringArray(group)))
+	Game.run["hp_mul"] = float(Game.stage_info(int(Game.run["stage"])).get("hp", 1.0))
 	combat = Combat.new(Data, Game.run, kind, group)
 	var names := []
 	for e in combat.enemies:
@@ -1013,6 +1019,7 @@ func unit_panel(parent: Node, side: String, u: Dictionary, shift: float, pick: b
 		row.add_child(v)
 		row.add_child(po)
 	po.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	po.modulate = po.modulate * Color(1.18, 1.18, 1.18)
 	var top := hb(v, 6)
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var nl := lbl(top, name_text, 15, rcol.lightened(0.2) if alive else C_MUTED, true)
