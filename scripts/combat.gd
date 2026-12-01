@@ -102,10 +102,29 @@ func front_of_row(side: Array, r: int) -> Dictionary:
 	return best
 
 
+func front_col(side: Array) -> int:
+	var best := 9
+	for u in side:
+		if u["hp"] > 0:
+			best = mini(best, int(u["c"]))
+	return best
+
+
 func exposed(u: Dictionary, side: Array) -> bool:
-	# nobody alive stands in front of this unit in its row
-	var f := front_of_row(side, int(u["r"]))
-	return not f.is_empty() and int(f["i"]) == int(u["i"])
+	# the front line shields everyone behind it: melee only reaches whoever stands furthest forward
+	return u["hp"] > 0 and int(u["c"]) == front_col(side)
+
+
+## The front-line hero a melee enemy aiming at row r ends up hitting: the one standing closest to that row.
+func front_victim(r: int) -> Dictionary:
+	var fc := front_col(heroes)
+	var best := {}
+	for h in heroes:
+		if h["hp"] <= 0 or int(h["c"]) != fc:
+			continue
+		if best.is_empty() or absi(int(h["r"]) - r) < absi(int(best["r"]) - r):
+			best = h
+	return best
 
 
 func shape_cells(shape: String, c: int, r: int) -> Array:
@@ -264,7 +283,7 @@ func pick_enemy_target(e: Dictionary) -> void:
 	if k == "atk" and not e["ranged"]:
 		e["tmode"] = "row"
 		e["tr"] = int(t["r"])
-		t = front_of_row(heroes, int(t["r"]))
+		t = front_victim(int(t["r"]))
 	elif k == "all":
 		e["tmode"] = "cross"
 		e["tc"] = int(t["c"])
@@ -280,7 +299,9 @@ func enemy_threat_cells(e: Dictionary) -> Array:
 	if e["hp"] <= 0 or e["stunned"] or e["face"] == null:
 		return []
 	match str(e["tmode"]):
-		"row": return shape_cells("row", 0, int(e["tr"]))
+		"row":
+			var fv := front_victim(int(e["tr"]))
+			return [] if fv.is_empty() else [[int(fv["c"]), int(fv["r"])]]
 		"cell": return [[int(e["tc"]), int(e["tr"])]]
 		"cross": return shape_cells("cross", int(e["tc"]), int(e["tr"]))
 	return []
@@ -293,7 +314,7 @@ func enemy_victims(e: Dictionary) -> Array:
 	if mode != "cross" and int(e["forced"]) >= 0 and heroes[int(e["forced"])]["hp"] > 0:
 		return [heroes[int(e["forced"])]]
 	if mode == "row":
-		var f := front_of_row(heroes, int(e["tr"]))
+		var f := front_victim(int(e["tr"]))
 		return [] if f.is_empty() else [f]
 	return units_in(heroes, enemy_threat_cells(e))
 

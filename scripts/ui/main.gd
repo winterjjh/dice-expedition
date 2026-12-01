@@ -467,7 +467,7 @@ func _enemy_face_text(f: Dictionary) -> String:
 	var k: String = f["k"]
 	var n := int(f.get("n", 0))
 	match k:
-		"atk": return "공격 %d · 영웅 하나에게 %d 피해. 근접 적은 노린 가로줄의 맨 앞 영웅을 때림" % [n, n]
+		"atk": return "공격 %d · 영웅 하나에게 %d 피해. 근접 적은 가장 앞에 선 영웅만 때림" % [n, n]
 		"all": return "범위 공격 %d · 노린 칸과 그 옆 칸의 영웅 모두에게 %d 피해" % [n, n]
 		"shield": return "방어 %d · 자신에게 방어 %d" % [n, n]
 		"heal": return "회복 %d · 다친 아군 하나를 %d 회복" % [n, n]
@@ -639,6 +639,7 @@ func show_rules() -> void:
 		"원정대 · 전위·사수·마법·지원 역할의 영웅 네 명. 영웅마다 직업 고유의 주사위가 있고, 여섯 면 모두가 그 직업만의 스킬. 매 턴 네 영웅에게 나온 스킬 조합으로 싸움.",
 		"굴림 단계 · 매 턴 모든 주사위를 굴림. 마음에 드는 주사위는 눌러서 고정하고 나머지를 다시 굴림 (턴당 2번).",
 		"사용 단계 · 주사위를 누르고 대상을 고르면 발동. 공격 계열은 적, 방어·회복 계열은 아군 대상. 대상이 필요 없는 면은 누르면 바로 발동.",
+		"앞줄과 뒷줄 · 가운데 쪽으로 가장 많이 나와 있는 캐릭터들이 앞줄. [근접] 공격은 양쪽 모두 앞줄만 맞힐 수 있고, 앞줄이 쓰러지면 그 뒤가 앞줄이 됨. 원거리 공격과 주문은 누구든 노림. 턴마다 한 번 [이동]으로 자리를 바꿀 수 있음.",
 		"적의 행동 · 적도 매 턴 자기 주사위를 굴려 무엇을 누구에게 할지 미리 보여 줌. 턴을 마치기 전에 쓰러뜨리거나 기절시키면 취소.",
 		"스킬 조합 · 얼린 적에게 산산조각, 독 걸린 적에게 급소 찌르기, 표식 찍은 적에게 집중 공격, 앙코르로 동료 스킬 한 번 더 등. 면에 마우스를 올리면 설명 표시.",
 		"각인 · 같은 면을 런 동안 여러 번 쓰면(5번, 12번) 그 면이 손에 익어 영구히 강해짐.",
@@ -830,7 +831,7 @@ func refresh() -> void:
 		if guide:
 			info_default = "① 마음에 드는 주사위를 눌러 고정 → ② [다시 굴리기]로 나머지만 다시 굴림 → ③ [굴림 확정]"
 	else:
-		info_default = "영웅 옆 주사위를 누르고 빛나는 칸을 누르면 발동. [근접] 스킬은 각 가로줄 맨 앞의 적만 가능."
+		info_default = "영웅 옆 주사위를 누르고 빛나는 칸을 누르면 발동. [근접] 스킬은 가장 앞에 선 적만 가능. 근접 적도 가장 앞에 선 영웅만 때림."
 		if guide:
 			info_default = "④ 영웅 옆 주사위를 하나 누르고 → ⑤ 빛나는 대상을 눌러 사용 → ⑥ 다 썼으면 [턴 종료]. 붉은 칸은 적이 이번 턴에 때릴 자리."
 	if c.logs.size() > 0 and not guide:
@@ -1344,48 +1345,11 @@ func _tip_panel(col: Color) -> VBoxContainer:
 	return v
 
 
-## Pointing at a hero or an enemy opens its card in the middle: health, die net, what it does.
+## Pointing at a hero or an enemy draws lines for who is aiming at whom.
 func _show_card(side: String, i: int) -> void:
-	if combat == null or tipbox == null or not is_instance_valid(tipbox):
+	if combat == null:
 		return
-	var c = combat
-	if side == "hero":
-		var h: Dictionary = c.heroes[i]
-		var pp: Dictionary = h["p"]
-		var rcol: Color = ROLE_COL[Data.hero_class(pp)["role"]]
-		var v := _tip_panel(rcol)
-		lbl(v, "%s · 체력 %d/%d" % [Data.hero_class(pp)["name"], h["hp"], h["maxhp"]], 15, rcol.lightened(0.15), true)
-		var st := _hero_status(h)
-		if st != "":
-			lbl(v, st, 12, CAT["def"])
-		var row := vb(v, 6)
-		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		die_net(row, _hero_net_dice(pp, int(h["face_idx"]) if h["face"] != null else -1, 46.0), 46.0)
-		if h["hp"] > 0 and h["face"] != null:
-			var dl := lbl(row, "이번 면: " + Data.face_desc(c.shown_face(h)), 12, C_TEXT, false, true)
-			dl.custom_minimum_size = Vector2(250, 0)
-		_hover_links(side, i)
-	else:
-		var e: Dictionary = c.enemies[i]
-		var v2 := _tip_panel(C_DANGER)
-		lbl(v2, "%s%s · 체력 %d/%d" % [e["name"], " (뒷줄)" if int(e["c"]) > 0 else "", e["hp"], e["maxhp"]], 15, C_DANGER.lightened(0.2), true)
-		var es := _enemy_status(e)
-		if es != "":
-			lbl(v2, es, 12, CAT["def"])
-		var row2 := vb(v2, 6)
-		row2.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var dice := []
-		for f2 in e["faces"]:
-			var d = DieFace.new()
-			var k: String = f2["k"]
-			d.setup(k, int(f2["n"]), "", CAT[ECAT.get(k, "blank")], 46.0, bold)
-			d.selected = e["face"] != null and f2 == e["face"]
-			dice.append(d)
-		die_net(row2, dice, 46.0)
-		if e["hp"] > 0 and e["face"] != null:
-			var il := lbl(row2, "이번 턴: " + str(c.enemy_intent(e)["t"]), 12, C_TEXT, false, true)
-			il.custom_minimum_size = Vector2(250, 0)
-		_hover_links(side, i)
+	_hover_links(side, i)
 
 
 func _hide_card() -> void:
