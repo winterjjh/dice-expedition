@@ -19,6 +19,7 @@ var result := ""
 var rng := RandomNumberGenerator.new()
 var hero_moved := false
 var _aimed := []
+var _melee_src = null   # the hero striking in melee right now, for enemies that hit back
 var undo_stack := []   # snapshots taken before each move / die use / spell this turn
 
 ## Each side stands on its own 3x3 grid. "c" is the column (0 = front, next to the
@@ -66,6 +67,7 @@ func _init(data, run_state: Dictionary, fight_kind: String, group: Array) -> voi
 			"c": int(slot[0]), "r": int(slot[1]), "ranged": is_ranged, "tmode": "", "tc": -1, "tr": -1, "forced": -1,
 			"i": j, "key": key, "name": e["name"], "hp": ehp, "maxhp": ehp,
 			"faces": e["faces"].duplicate(true), "phase2": e["phase2"], "phase_msg": e["phase_msg"],
+			"trait": e["trait"], "trait_n": e["trait_n"],
 			"shield": 0, "poison": 0, "weak": 0, "stunned": false, "face": null, "target": -1,
 			"frozen": false, "mark": 0, "boss": fight_kind == "boss" and j == 0, "phased": false,
 		})
@@ -590,7 +592,22 @@ func hit_enemy(e: Dictionary, n: int, src = null, ignore_shield := false) -> int
 		ev("enemy", e["i"], "2단계", "trick")
 	if e["hp"] <= 0:
 		log_add("%s 쓰러짐" % e["name"])
+		_on_enemy_death(e)
+	elif dmg > 0 and e["trait"] == "thorns" and _melee_src != null and _melee_src["hp"] > 0:
+		log_add("%s의 가시 %d → %s" % [e["name"], e["trait_n"], hero_label(_melee_src)])
+		_apply_hero_damage(_melee_src, int(e["trait_n"]))
 	return dmg
+
+
+## Enemies with the "burst" trait blow up on death and hurt the whole hero front line.
+func _on_enemy_death(e: Dictionary) -> void:
+	if e["trait"] != "burst":
+		return
+	var fc := front_col(heroes)
+	log_add("%s 자폭 · 앞줄 영웅에게 %d 피해" % [e["name"], e["trait_n"]])
+	for h in heroes:
+		if h["hp"] > 0 and int(h["c"]) == fc:
+			_apply_hero_damage(h, int(e["trait_n"]))
 
 
 func hurt_raw_hero(h: Dictionary, n: int, why: String) -> void:
@@ -765,6 +782,7 @@ func use_die(i: int, target = null) -> bool:
 	var n := face_value(h)
 	var who := hero_label(h)
 	h["used"] = true
+	_melee_src = h if face_melee(k) else null
 	match k:
 		"atk", "shot":
 			hit_enemy(target, n, h)
@@ -797,6 +815,7 @@ func use_die(i: int, target = null) -> bool:
 				target["hp"] = 0
 				ev("enemy", target["i"], "처치", "hurt")
 				log_add("%s · 마무리로 %s 처치" % [who, target["name"]])
+				_on_enemy_death(target)
 			else:
 				ev("enemy", target["i"], "실패", "blank")
 				log_add("%s · 마무리 실패 (체력 %d 이하만 가능)" % [who, n])
@@ -809,6 +828,7 @@ func use_die(i: int, target = null) -> bool:
 			ev("enemy", target["i"], "기절", "trick")
 			log_add("%s · %s → %s 행동 취소" % [who, D.face_name(f), target["name"]])
 		"steal":
+			_melee_src = null
 			_steal(h, target)
 			return true
 		"freeze":
@@ -988,6 +1008,7 @@ func use_die(i: int, target = null) -> bool:
 			log_add("%s · 조율 → %s의 주사위가 %s(으)로" % [who, hero_label(target), D.face_title(target["face"])])
 		"blank":
 			log_add("%s · 빈 면" % who)
+	_melee_src = null
 	engrave(h)
 	sync_targets()
 	_check_end()
@@ -1133,6 +1154,7 @@ func end_turn_begin() -> bool:
 			ev("enemy", e["i"], "독 -%d" % p, "poison")
 			if e["hp"] <= 0:
 				log_add("%s 독으로 쓰러짐" % e["name"])
+				_on_enemy_death(e)
 	_check_end()
 	return result == ""
 
@@ -1185,6 +1207,11 @@ func enemy_step(e: Dictionary) -> void:
 func end_turn_finish() -> void:
 	if result != "":
 		return
+	for e in live_enemies():
+		if e["trait"] == "regen" and e["hp"] < e["maxhp"]:
+			var before: int = e["hp"]
+			e["hp"] = min(int(e["maxhp"]), before + int(e["trait_n"]))
+			ev("enemy", e["i"], "재생 +%d" % (e["hp"] - before), "heal")
 	_enemy_shuffle()
 	start_turn()
 

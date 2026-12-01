@@ -19,6 +19,9 @@ func _ready() -> void:
 	var wins := 0
 	var deaths := {0: 0, 1: 0, 2: 0, 3: 0, 4: 0}
 	var stalls := 0
+	var by_stage := []
+	by_stage.resize(Game.stage_count())
+	by_stage.fill(0)
 	var face_use := {}
 	for r in RUNS:
 		var keys := []
@@ -47,6 +50,7 @@ func _ready() -> void:
 				res = "lose"
 			if res != "win":
 				deaths[si / 4] += 1
+				by_stage[si] += 1
 				alive = false
 				break
 			var cleared := si + 1
@@ -74,10 +78,15 @@ func _ready() -> void:
 		errors.append("저장 불러오기 실패")
 	Game.clear_save()
 	print("SIM runs=%d wins=%d (%.0f%%) deaths_by_boss_block=%s stalls=%d" % [RUNS, wins, 100.0 * wins / RUNS, str(deaths), stalls])
+	print("deaths by fight: ", by_stage)
 	var used := face_use.keys()
 	used.sort()
 	print("faces used: ", used)
-	for k in Data.faces:
+	var on_dice := {}
+	for ck in Data.classes:
+		for f in Data.classes[ck]["faces"]:
+			on_dice[f["k"]] = true
+	for k in on_dice:
 		if not k in face_use:
 			print("WARN face never used by bot: ", k)
 	if errors.is_empty():
@@ -103,6 +112,9 @@ func validate() -> void:
 		if c["spell"] != "" and not Data.spells.has(c["spell"]):
 			errors.append("%s 주문 없음 %s" % [k, c["spell"]])
 	for k in Data.enemies:
+		var tr: String = Data.enemies[k]["trait"]
+		if tr != "" and not Data.traits.has(tr):
+			errors.append("%s 알 수 없는 특성 %s" % [k, tr])
 		for f in Data.enemies[k]["faces"] + Data.enemies[k]["phase2"]:
 			if not Data.enemy_faces.has(f["k"]):
 				errors.append("%s 알 수 없는 적 면 %s" % [k, f["k"]])

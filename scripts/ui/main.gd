@@ -599,7 +599,7 @@ func show_title() -> void:
 	root.add_child(c)
 	var v := vb(c, 18)
 	var dice := hb(v, 12, true)
-	for f in [{"k": "taunt", "n": 1}, {"k": "steal", "n": 0}, {"k": "heat", "n": 2}, {"k": "seed", "n": 2}]:
+	for f in [{"k": "taunt", "n": 1}, {"k": "pierce", "n": 2}, {"k": "mana", "n": 2}, {"k": "heal", "n": 2}]:
 		make_die(dice, f, 88.0)
 	var t := lbl(v, "주사위 원정대", 54, C_BRASS, true)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -636,16 +636,17 @@ func continue_run() -> void:
 func show_rules() -> void:
 	var v := open_overlay("규칙")
 	var lines := [
-		"원정대 · 전위·사수·마법·지원 역할의 영웅 네 명. 영웅마다 직업 고유의 주사위가 있고, 여섯 면 모두가 그 직업만의 스킬. 매 턴 네 영웅에게 나온 스킬 조합으로 싸움.",
+		"원정대 · 전위·사수·마법·지원 역할의 영웅 네 명. 영웅마다 직업 주사위가 하나씩 있고, 매 턴 네 영웅에게 나온 면으로 싸움.",
 		"굴림 단계 · 매 턴 모든 주사위를 굴림. 마음에 드는 주사위는 눌러서 고정하고 나머지를 다시 굴림 (턴당 2번).",
 		"사용 단계 · 주사위를 누르고 대상을 고르면 발동. 공격 계열은 적, 방어·회복 계열은 아군 대상. 대상이 필요 없는 면은 누르면 바로 발동.",
 		"앞줄과 뒷줄 · 가운데 쪽으로 가장 많이 나와 있는 캐릭터들이 앞줄. [근접] 공격은 양쪽 모두 앞줄만 맞힐 수 있고, 앞줄이 쓰러지면 그 뒤가 앞줄이 됨. 원거리 공격과 주문은 누구든 노림. 턴마다 한 번 [이동]으로 자리를 바꿀 수 있음.",
 		"적의 행동 · 적도 매 턴 자기 주사위를 굴려 무엇을 누구에게 할지 미리 보여 줌. 턴을 마치기 전에 쓰러뜨리거나 기절시키면 취소.",
-		"스킬 조합 · 얼린 적에게 산산조각, 독 걸린 적에게 급소 찌르기, 표식 찍은 적에게 집중 공격, 앙코르로 동료 스킬 한 번 더 등. 면에 마우스를 올리면 설명 표시.",
+		"면 읽기 · 면은 종류와 숫자가 전부. 공격 2는 피해 2, 방어 3은 방어 3. 면에 마우스를 올리면 설명 표시.",
+		"적의 특성 · 일부 적은 이름 옆에 특성 하나가 붙음. 재생은 턴마다 회복, 가시는 근접으로 때리면 되돌려 받음, 자폭은 쓰러질 때 앞줄에 피해.",
 		"각인 · 같은 면을 런 동안 여러 번 쓰면(5번, 12번) 그 면이 손에 익어 영구히 강해짐.",
 		"마나와 주문 · 마나는 전투 내내 유지. 마법·지원 직업의 고유 주문에 사용.",
 		"진행 · 전투 스무 번을 한 줄로 이어 감. 네 번째마다 보스, 스무 번째가 최종 보스. 한 번 지면 처음부터.",
-		"성장 · 홀수 번째 전투 뒤에는 장비 하나, 짝수 번째 전투 뒤에는 영웅 하나 전직. 견습은 빈 면이 있는 단순한 주사위로 시작해 전직할수록 새 스킬이 열림. 영웅은 전투가 끝나면 모두 회복.",
+		"성장 · 홀수 번째 전투 뒤에는 장비 하나, 짝수 번째 전투 뒤에는 영웅 하나 전직. 전직하면 면의 종류는 거의 그대로이고 숫자가 커지며, 빈 면이 새 면으로 바뀜. 영웅은 전투가 끝나면 모두 회복.",
 		"저장 · 전투와 보상 사이마다 자동 저장.",
 	]
 	for line in lines:
@@ -1197,6 +1198,9 @@ func _badge_row(parent: Node, badges: Array) -> void:
 		var bl := lbl(brow, str(bd[0]), 12, Color("#0d0a1c"), true)
 		bl.add_theme_stylebox_override("normal", sb(bcol, bcol.darkened(0.4), 2, 1, 3))
 		bl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if bd.size() > 2:
+			bl.mouse_filter = Control.MOUSE_FILTER_PASS
+			tip_on(bl, str(bd[2]))
 	if badges.size() > 3:
 		lbl(brow, "+%d" % (badges.size() - 3), 12, C_MUTED, true)
 
@@ -1462,6 +1466,8 @@ func _enemy_badges(e: Dictionary) -> Array:
 	var st := []
 	if e["hp"] <= 0:
 		return st
+	if e["trait"] != "":
+		st.append([Data.trait_title(e["trait"], e["trait_n"]).replace(" ", ""), "trick", "특성: " + Data.trait_desc(e["trait"], e["trait_n"])])
 	if e["stunned"]:
 		st.append(["빙결" if e["frozen"] else "기절", "def" if e["frozen"] else "trick"])
 	elif e["frozen"]:
@@ -1516,6 +1522,8 @@ func _hero_status(h: Dictionary) -> String:
 
 func _enemy_status(e: Dictionary) -> String:
 	var st := []
+	if e["trait"] != "":
+		st.append(Data.trait_title(e["trait"], e["trait_n"]))
 	if e["shield"] > 0:
 		st.append("방어 %d" % e["shield"])
 	if e["poison"] > 0:
