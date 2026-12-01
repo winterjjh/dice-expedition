@@ -21,6 +21,7 @@ var spells := {}
 var items := {}
 var enemies := {}
 var enemy_faces := {}
+var traits := {}
 var encounters := []
 
 
@@ -76,8 +77,12 @@ func load_all() -> void:
 		d["phase2"] = conv_faces(d["phase2"]) if d.has("phase2") else []
 		if not d.has("phase_msg"):
 			d["phase_msg"] = ""
+		var tr: Array = d.get("trait", [])
+		d["trait"] = str(tr[0]) if tr.size() > 0 else ""
+		d["trait_n"] = int(tr[1]) if tr.size() > 1 else 0
 		enemies[k] = d
 	enemy_faces = e["enemy_faces"]
+	traits = e.get("traits", {})
 	encounters = e["encounters"]
 
 
@@ -177,6 +182,14 @@ func face_title(face: Dictionary) -> String:
 func face_desc(face: Dictionary) -> String:
 	var info: Dictionary = faces[face["k"]]
 	return face_title(face) + " · " + str(info["d"]).replace("{n}", str(face["n"]))
+
+
+func trait_title(key: String, n: int) -> String:
+	return "%s %d" % [traits[key]["w"], n]
+
+
+func trait_desc(key: String, n: int) -> String:
+	return trait_title(key, n) + " · " + str(traits[key]["d"]).replace("{n}", str(n))
 
 
 func face_cat(face: Dictionary) -> String:
